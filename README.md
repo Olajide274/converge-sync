@@ -62,9 +62,11 @@ Limits, stated honestly: one seed per row, not an average over many seeds. Bucke
 
 39 tests, all run by CI on Linux and Windows.
 
-- Unit tests for the clock, the map, delta sync and the bucketed digest. Two of them check that a delta or bucket sync gives exactly the same result as a full merge.
+- Unit tests for the clock, the map, delta sync, the bucketed digest and the wire format. Two check that a delta or bucket sync gives exactly the same result as a full merge.
 - Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
-- Simulator tests that run 100 seeds with heavy message loss and skewed clocks in each sync mode and require every node to converge, check that the same seed replays the same run, and check that delta and bucketed sync really send fewer bytes.
+- Wire property tests: any valid message survives encode then decode unchanged, and random or corrupted bytes make the decoder return an error, never panic.
+- Simulator tests: 100 seeds per sync mode with heavy message loss and skewed clocks must converge, the same seed must replay the same run, and delta and bucketed sync must really send fewer bytes.
+- Crash tests: 50 seeds per sync mode where nodes randomly die and restart from old snapshots must still converge.
 
 ~~~
 cargo test --workspace
