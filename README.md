@@ -1,1 +1,54 @@
 # converge-sync
+
+Offline-first sync in Rust. Devices edit the same data with no connection, and when they reconnect they merge into the same result, with no conflicts and no central server.
+
+## The problem
+
+Field agents, shop tablets and phones often work for hours without signal. If two devices change the same record offline, a normal app either loses one edit or refuses to work. `converge-sync` uses a CRDT (conflict-free replicated data type) so every device can keep working and all of them end up identical after merging.
+
+## Try it
+
+```
+cargo run -p converge-cli            # default seed 42
+cargo run -p converge-cli -- 7       # any seed replays the exact same run
+```
+
+Example output:
+
+```
+5 nodes, 30% of messages dropped, clocks wrong by up to 5s
+
+tick  50 | sent  250 | dropped   76 | live keys per node [7, 8, 9, 7, 8] | converged: false
+tick 100 | sent  500 | dropped  161 | live keys per node [9, 9, 9, 9, 9] | converged: true
+tick 150 | sent  750 | dropped  240 | live keys per node [8, 8, 8, 8, 8] | converged: false
+tick 200 | sent 1000 | dropped  308 | live keys per node [7, 7, 7, 7, 7] | converged: false
+
+network repaired, edits stopped...
+all 5 nodes identical after 3 rounds
+```
+
+## What is inside
+
+- **converge-core**: a hybrid logical clock (orders edits even when device clocks are wrong) and a last-writer-wins map with tombstones, so deleted keys cannot come back.
+- **converge-sim**: a seeded, deterministic network simulator that drops, delays and reorders messages. Same seed, same run, so any failure can be replayed.
+- **converge-cli**: the chaos demo above.
+
+## How it is tested
+
+- Unit tests for the clock and the map.
+- Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
+- Simulator tests that run 100 seeds with heavy message loss and skewed clocks and require every node to converge.
+
+```
+cargo test
+```
+
+## Roadmap
+
+- Send only what changed (delta sync) instead of full state
+- Compression for low-bandwidth links
+- Relay server and mobile bindings
+
+## License
+
+MIT
