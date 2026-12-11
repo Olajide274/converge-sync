@@ -63,6 +63,8 @@ Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes
 cargo test
 ```
 
+See [DESIGN.md](DESIGN.md) for the decisions, tradeoffs and limits.
+
 ## Roadmap
 
 - Send only what changed (delta sync) instead of full state
