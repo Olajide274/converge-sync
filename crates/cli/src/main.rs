@@ -2,7 +2,9 @@ use converge_sim::network::{Mode, Sim};
 
 fn main() {
     let arg = std::env::args().nth(1);
-    if arg.as_deref() == Some("bench") {
+    if arg.as_deref() == Some("crossover") {
+        crossover();
+    } else if arg.as_deref() == Some("bench") {
         let seed = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(42);
         let keys = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(500);
         bench(seed, keys);
@@ -79,5 +81,29 @@ fn chaos(seed: u64) {
             println!("FAILED to converge. Replay with: cargo run -p converge-cli -- {}", seed);
             std::process::exit(1);
         }
+    }
+}
+
+fn crossover() {
+    let seed = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(42);
+    println!("converge-sync crossover: plain delta vs bucketed digest");
+    println!("seed: {}, 5 nodes, ~200 byte records, 200 edits, 30% of messages dropped\n", seed);
+    println!("{:>8} | {:>12} | {:>12} | winner", "records", "delta KB", "bucket KB");
+    for keys in [500u64, 1000, 2000, 3000, 5000] {
+        let mut kb = Vec::new();
+        for mode in [Mode::Delta, Mode::Bucket] {
+            let mut sim = Sim::with_mode(seed, 5, mode);
+            sim.seed_data(keys, 200);
+            for _ in 0..200 {
+                sim.step(true);
+            }
+            if sim.heal(2000).is_none() {
+                println!("{:?} FAILED to converge at {} records (seed {})", mode, keys, seed);
+                std::process::exit(1);
+            }
+            kb.push(sim.bytes as f64 / 1024.0);
+        }
+        let winner = if kb[1] < kb[0] { "bucket" } else { "delta" };
+        println!("{:>8} | {:>12.1} | {:>12.1} | {}", keys, kb[0], kb[1], winner);
     }
 }
