@@ -54,19 +54,21 @@ Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes
 
 ## What is inside
 
-- **converge-core**: a hybrid logical clock (orders edits even when device clocks are wrong) and a last-writer-wins map with tombstones, so deleted keys cannot come back.
-- **converge-sim**: a seeded, deterministic network simulator that drops, delays and reorders messages. Same seed, same run, so any failure can be replayed.
-- **converge-cli**: the chaos demo above.
+- **converge-core**: a hybrid logical clock (orders edits even when device clocks are wrong), a last-writer-wins map with tombstones so deleted keys cannot come back, and the sync logic: key digests with deltas, and a bucketed digest (1,024 fingerprints) that skips every bucket that already matches.
+- **converge-sim**: a seeded, deterministic network simulator that drops, delays and reorders messages and skews device clocks. Same seed, same run, so any failure can be replayed. It runs three sync strategies (full state, delta, bucketed) and counts the bytes each one sends.
+- **converge-cli**: the chaos demo and the bandwidth benchmark.
 
 ## How it is tested
 
-- Unit tests for the clock and the map.
-- Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
-- Simulator tests that run 100 seeds with heavy message loss and skewed clocks and require every node to converge.
+26 tests, all run by CI on Linux and Windows.
 
-```
-cargo test
-```
+- Unit tests for the clock, the map, delta sync and the bucketed digest. Two of them check that a delta or bucket sync gives exactly the same result as a full merge.
+- Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
+- Simulator tests that run 100 seeds with heavy message loss and skewed clocks in each sync mode and require every node to converge, check that the same seed replays the same run, and check that delta and bucketed sync really send fewer bytes.
+
+~~~
+cargo test --workspace
+~~~
 
 See [DESIGN.md](DESIGN.md) for the decisions, tradeoffs and limits.
 
