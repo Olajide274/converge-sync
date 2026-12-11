@@ -16,6 +16,8 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 
 **Digest, then delta.** A node sends a list of (key, version) with no values. The receiver replies with only the entries that are newer or missing. A test checks that delta sync gives the same result as a full merge. Measured: 8.9x less bandwidth than full-state sync on the benchmark seed.
 
+**Bucketed digest.** The key digest grows with the record count, so delta savings stayed flat at about 9x. Keys are hashed into 1,024 buckets, and each bucket gets one 64-bit fingerprint (XOR of its entry hashes, so visiting order does not matter). Nodes exchange fingerprints first, then compare keys only inside buckets that differ. A test checks that this gives the same result as a full merge, and another checks that one changed key touches exactly one bucket. Measured at 5,000 records: 115.3x less bandwidth than full-state sync, against 9.2x for the plain key digest. Cost: a 4-step exchange, so more messages (2,666 vs 1,732) and slower convergence after repair (9 rounds vs 4). It trades latency for bandwidth.
+
 **Deterministic simulator.** A seeded random generator decides drops, delays, reordering and clock errors. The same seed gives the same run, so any failure can be replayed exactly. I wrote the generator myself (splitmix64) to avoid a dependency and keep runs identical across platforms.
 
 ## Rejected
@@ -29,14 +31,14 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 ## Limits (not hidden)
 
 - LWW loses one of two concurrent edits to the same key. It must not be used for money. Balances need append-only entries, which merge as a set union.
-- The digest lists every key, so delta savings shrink as the record count grows.
+- The bucketed digest is one level, not a full Merkle tree, and the fingerprints are a fixed size, so tiny maps pay that cost for little gain. I have not measured below 500 records. The hash is not cryptographic, so a fingerprint collision could hide a difference until the next edit in that bucket.
 - Message sizes in the benchmark are estimated, not a real wire format.
 - Tombstones are never garbage collected.
 - The simulator drops and delays messages but does not model device crashes yet.
 
 ## What I would do next
 
-1. Merkle-tree digest, so nodes skip whole groups of keys that already match.
+1. A multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips.
 2. A real wire format and compression, then re-run the benchmark with true byte counts.
 3. Crash and restart simulation, and fuzzing of the merge logic.
 4. A relay server, then a server-side ledger that accepts offline intents with idempotency keys.
