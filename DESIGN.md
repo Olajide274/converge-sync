@@ -14,9 +14,11 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 
 **Tombstones for deletes.** A delete is stored as a value of None with a timestamp. Without it, an old copy of the key on another device would bring the key back. Cost: tombstones are never cleaned up yet, so storage only grows.
 
-**Digest, then delta.** A node sends a list of (key, version) with no values. The receiver replies with only the entries that are newer or missing. A test checks that delta sync gives the same result as a full merge. Measured: 8.9x less bandwidth than full-state sync on the benchmark seed.
+**Digest, then delta.** A node sends a list of (key, version) with no values. The receiver replies with only the entries that are newer or missing. A test checks that delta sync gives the same result as a full merge. Measured with real encoded bytes: 22.0x less bandwidth than full-state sync at 5,000 records.
 
-**Bucketed digest.** The key digest grows with the record count, so delta savings stayed flat at about 9x. Keys are hashed into 1,024 buckets, and each bucket gets one 64-bit fingerprint (XOR of its entry hashes, so visiting order does not matter). Nodes exchange fingerprints first, then compare keys only inside buckets that differ. A test checks that this gives the same result as a full merge, and another checks that one changed key touches exactly one bucket. Measured at 5,000 records: 115.3x less bandwidth than full-state sync, against 9.2x for the plain key digest. Cost: a 4-step exchange, so more messages (2,666 vs 1,732) and slower convergence after repair (9 rounds vs 4). It trades latency for bandwidth.
+**Bucketed digest.** The key digest grows with the record count, so delta sends more as the data grows. Keys are hashed into 1,024 buckets, and each bucket gets one 64-bit fingerprint (XOR of its entry hashes, so visiting order does not matter). Nodes exchange fingerprints first, then compare keys only inside buckets that differ. A test checks that this gives the same result as a full merge, and another checks that one changed key touches exactly one bucket. Measured at 5,000 records with real bytes: 117.8x less bandwidth than full-state sync, against 22.0x for the plain key digest. At 500 records the plain key digest wins (4,997 KB vs 8,768 KB), because the fixed fingerprints cost more than a small key digest. Cost: a 4-step exchange, so more messages (2,666 vs 1,732) and slower convergence after repair (9 rounds vs 4). It trades latency for bandwidth.
+
+**Binary wire format.** Messages are encoded by hand with no dependencies: numbers are varints (7 bits per byte), strings are a length then UTF-8, and a timestamp is three varints. The decoder never trusts its input. Truncated, garbage or trailing bytes return an error instead of panicking, and a test cuts a valid message at every possible length to check this. Moving the benchmark from estimated sizes to real encoded bytes changed the result: the plain key digest got much smaller (22.0x less than full state, not the 9.2x I first estimated), because varints make timestamps cheap. The bucketed digest's fingerprints are random hashes and do not shrink, so at 500 records plain delta now beats it.
 
 **Deterministic simulator.** A seeded random generator decides drops, delays, reordering and clock errors. The same seed gives the same run, so any failure can be replayed exactly. I wrote the generator myself (splitmix64) to avoid a dependency and keep runs identical across platforms.
 
@@ -32,13 +34,13 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 
 - LWW loses one of two concurrent edits to the same key. It must not be used for money. Balances need append-only entries, which merge as a set union.
 - The bucketed digest is one level, not a full Merkle tree, and the fingerprints are a fixed size, so tiny maps pay that cost for little gain. I have not measured below 500 records. The hash is not cryptographic, so a fingerprint collision could hide a difference until the next edit in that bucket.
-- Message sizes in the benchmark are estimated, not a real wire format.
+- The benchmark uses one seed per row and no compression. The crossover between plain delta and the bucketed digest (somewhere between 500 and 5,000 records) is not measured.
 - Tombstones are never garbage collected.
 - The simulator drops and delays messages but does not model device crashes yet.
 
 ## What I would do next
 
 1. A multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips.
-2. A real wire format and compression, then re-run the benchmark with true byte counts.
+2. Compression, then re-run the benchmark, average over many seeds and measure the delta vs bucket crossover.
 3. Crash and restart simulation, and fuzzing of the merge logic.
 4. A relay server, then a server-side ledger that accepts offline intents with idempotency keys.

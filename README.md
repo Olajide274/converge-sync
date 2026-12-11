@@ -35,22 +35,22 @@ cargo run --release -p converge-cli -- bench 42 500
 cargo run --release -p converge-cli -- bench 42 5000
 ~~~
 
-Same seed, same chaos, three sync strategies. 5 nodes, 200 random edits, 30% of messages dropped, device clocks wrong by up to 5 seconds, records of about 200 bytes.
+Same seed, same chaos, three sync strategies. 5 nodes, 200 random edits, 30% of messages dropped, device clocks wrong by up to 5 seconds, records of about 200 bytes. Sizes are real encoded bytes from the wire format in `converge-core`.
 
 | Records | Strategy | Data sent | Messages | Rounds to converge after repair | vs full |
 |---|---|---|---|---|---|
-| 500 | Full state | 112,637 KB | 1,025 | 5 | 1x |
-| 500 | Delta (key digest) | 12,617 KB | 1,732 | 4 | 8.9x less |
-| 500 | Bucketed digest | 8,953 KB | 2,571 | 7 | 12.6x less |
-| 5,000 | Full state | 1,147,957 KB | 1,025 | 5 | 1x |
-| 5,000 | Delta (key digest) | 124,228 KB | 1,732 | 4 | 9.2x less |
-| 5,000 | Bucketed digest | 9,955 KB | 2,666 | 9 | **115.3x less** |
+| 500 | Full state | 106,510 KB | 1,025 | 5 | 1x |
+| 500 | Delta (key digest) | 4,997 KB | 1,732 | 4 | 21.3x less |
+| 500 | Bucketed digest | 8,768 KB | 2,571 | 7 | 12.1x less |
+| 5,000 | Full state | 1,087,757 KB | 1,025 | 5 | 1x |
+| 5,000 | Delta (key digest) | 49,352 KB | 1,732 | 4 | 22.0x less |
+| 5,000 | Bucketed digest | 9,232 KB | 2,666 | 9 | **117.8x less** |
 
-The delta digest lists every key, so its savings stay flat as data grows. The bucketed digest sends 1,024 fixed-size fingerprints first and only looks inside buckets that differ, so its savings grow with the record count.
+The key digest grows with the record count, so delta's bandwidth grows with it. The bucketed digest sends 1,024 fixed-size fingerprints first and only looks inside buckets that differ, so its cost barely moves as data grows.
 
-Tradeoff: bucketed sync uses a 4-step exchange, so it sends more messages and takes longer to converge. It trades latency for bandwidth.
+Tradeoffs: at 500 records plain delta wins, because the fixed fingerprint cost is larger than the key digest. Bucketed sync also uses a 4-step exchange, so it sends more messages and converges more slowly. It trades latency for bandwidth, and only pays off on larger data.
 
-Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes per timestamp, 8 bytes per fingerprint), not a real wire format. One seed per row, not an average over many seeds. Bucketing is one level, not a full Merkle tree.
+Limits, stated honestly: one seed per row, not an average over many seeds. Bucketing is one level, not a full Merkle tree. No compression yet. The crossover point between 500 and 5,000 records has not been measured.
 
 ## What is inside
 
@@ -60,7 +60,7 @@ Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes
 
 ## How it is tested
 
-26 tests, all run by CI on Linux and Windows.
+33 tests, all run by CI on Linux and Windows.
 
 - Unit tests for the clock, the map, delta sync and the bucketed digest. Two of them check that a delta or bucket sync gives exactly the same result as a full merge.
 - Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
@@ -74,12 +74,12 @@ See [DESIGN.md](DESIGN.md) for the decisions, tradeoffs and limits.
 
 ## Roadmap
 
-Done: hybrid logical clock, LWW map with tombstones, property tests, seeded network simulator, delta sync, bucketed digest, CI.
+Done: hybrid logical clock, LWW map with tombstones, property tests, seeded network simulator, delta sync, bucketed digest, binary wire format with real byte counts, CI.
 
 Next:
 
 - Multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips
-- A real wire format and compression, then re-run the benchmark with true byte counts
+- Compression, then re-run the benchmark and measure where bucketed sync starts beating plain delta
 - Crash and restart simulation, and fuzzing of the merge logic
 - Relay server and mobile bindings
 - A server-side ledger that accepts offline intents with idempotency keys (balances use append-only entries, not LWW)
