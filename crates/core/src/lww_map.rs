@@ -11,7 +11,7 @@ pub struct Entry {
 /// A last-writer-wins map. Newest timestamp wins, per key.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LwwMap {
-    entries: BTreeMap<String, Entry>,
+    pub(crate) entries: BTreeMap<String, Entry>,
 }
 
 impl LwwMap {
@@ -48,7 +48,7 @@ impl LwwMap {
         }
     }
 
-    fn apply(&mut self, key: &str, value: Option<String>, ts: Timestamp) {
+    pub(crate) fn apply(&mut self, key: &str, value: Option<String>, ts: Timestamp) {
         match self.entries.get(key) {
             Some(existing) if existing.ts >= ts => {} // we already have newer
             _ => {
