@@ -1,11 +1,51 @@
-use converge_sim::network::Sim;
+use converge_sim::network::{Mode, Sim};
 
 fn main() {
-    let seed: u64 = std::env::args()
-        .nth(1)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(42);
+    let arg = std::env::args().nth(1);
+    if arg.as_deref() == Some("bench") {
+        let seed = std::env::args()
+            .nth(2)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(42);
+        bench(seed);
+    } else {
+        chaos(arg.and_then(|s| s.parse().ok()).unwrap_or(42));
+    }
+}
 
+fn bench(seed: u64) {
+    println!("converge-sync bandwidth benchmark");
+    println!("seed: {}", seed);
+    println!("5 nodes, 500 records of ~200 bytes each, 200 edits, 30% of messages dropped\n");
+
+    let mut totals = Vec::new();
+    for mode in [Mode::Full, Mode::Delta] {
+        let mut sim = Sim::with_mode(seed, 5, mode);
+        sim.seed_data(500, 200);
+        for _ in 0..200 {
+            sim.step(true);
+        }
+        match sim.heal(1000) {
+            Some(rounds) => {
+                println!(
+                    "{:<12} sent {:>8.1} KB in {:>5} messages, converged {} rounds after repair",
+                    format!("{:?}", mode),
+                    sim.bytes as f64 / 1024.0,
+                    sim.sent,
+                    rounds
+                );
+                totals.push(sim.bytes as f64);
+            }
+            None => {
+                println!("{:?} FAILED to converge (seed {})", mode, seed);
+                std::process::exit(1);
+            }
+        }
+    }
+    println!("\ndelta sync used {:.1}x less bandwidth", totals[0] / totals[1]);
+}
+
+fn chaos(seed: u64) {
     println!("converge-sync chaos demo");
     println!("seed: {}  (run again with the same seed to replay this exact run)\n", seed);
 
