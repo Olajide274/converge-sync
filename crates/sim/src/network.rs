@@ -1,9 +1,10 @@
 use crate::rng::Rng;
 use converge_core::clock::Clock;
 use converge_core::delta::{
-    delta_size, differing_buckets, digest_size, ids_size, Delta, Digest, Fingerprints,
+    differing_buckets, Delta, Digest, Fingerprints,
 };
 use converge_core::lww_map::LwwMap;
+use converge_core::wire::{encode_delta, encode_digest, encode_fingerprints, encode_ids};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -138,17 +139,17 @@ impl Sim {
             match self.mode {
                 Mode::Full => {
                     let state = self.nodes[i].map.clone();
-                    let size = state.full_size();
+                    let size = encode_delta(&state.delta_for(&Digest::new())).len();
                     self.send(to, Payload::Full(state), size);
                 }
                 Mode::Delta => {
                     let digest = self.nodes[i].map.digest();
-                    let size = digest_size(&digest);
+                    let size = encode_digest(&digest).len();
                     self.send(to, Payload::Digest { from: i, digest }, size);
                 }
                 Mode::Bucket => {
                     let fps = self.nodes[i].map.fingerprints();
-                    let size = fps.len() * 8;
+                    let size = encode_fingerprints(&fps).len();
                     self.send(to, Payload::Buckets { from: i, fps }, size);
                 }
             }
@@ -167,7 +168,7 @@ impl Sim {
                 Payload::Digest { from, digest } => {
                     let delta = self.nodes[m.to].map.delta_for(&digest);
                     if !delta.is_empty() {
-                        let size = delta_size(&delta);
+                        let size = encode_delta(&delta).len();
                         self.send(from, Payload::Delta(delta), size);
                     }
                 }
@@ -176,19 +177,19 @@ impl Sim {
                     let mine = self.nodes[m.to].map.fingerprints();
                     let ids = differing_buckets(&mine, &fps);
                     if !ids.is_empty() {
-                        let size = ids_size(&ids);
+                        let size = encode_ids(&ids).len();
                         self.send(from, Payload::Differ { from: m.to, ids }, size);
                     }
                 }
                 Payload::Differ { from, ids } => {
                     let digest = self.nodes[m.to].map.digest_for_buckets(&ids);
-                    let size = ids_size(&ids) + digest_size(&digest);
+                    let size = encode_ids(&ids).len() + encode_digest(&digest).len();
                     self.send(from, Payload::BucketDigest { from: m.to, ids, digest }, size);
                 }
                 Payload::BucketDigest { from, ids, digest } => {
                     let delta = self.nodes[m.to].map.delta_for_buckets(&digest, &ids);
                     if !delta.is_empty() {
-                        let size = delta_size(&delta);
+                        let size = encode_delta(&delta).len();
                         self.send(from, Payload::Delta(delta), size);
                     }
                 }

@@ -162,6 +162,26 @@ pub fn decode_delta(buf: &[u8]) -> Result<Delta, WireError> {
     Ok(delta)
 }
 
+/// Fingerprints are random 64-bit hashes, so a varint would not shrink them.
+/// Fixed 8 bytes each.
+pub fn encode_fingerprints(f: &[u64]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(f.len() * 8);
+    for x in f {
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out
+}
+
+/// Bucket numbers: a count, then each number as a varint.
+pub fn encode_ids(ids: &[usize]) -> Vec<u8> {
+    let mut out = Vec::new();
+    put_varint(&mut out, ids.len() as u64);
+    for &i in ids {
+        put_varint(&mut out, i as u64);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
