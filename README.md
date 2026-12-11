@@ -1,4 +1,5 @@
 # converge-sync
+[![CI](https://github.com/Olajide274/converge-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/Olajide274/converge-sync/actions)
 
 Offline-first sync in Rust. Devices edit the same data with no connection, and when they reconnect they merge into the same result, with no conflicts and no central server.
 
