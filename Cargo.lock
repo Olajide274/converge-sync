@@ -89,6 +89,10 @@ dependencies = [
 [[package]]
 name = "converge-cli"
 version = "0.1.0"
+dependencies = [
+ "converge-core",
+ "converge-sim",
+]
 
 [[package]]
 name = "converge-core"
