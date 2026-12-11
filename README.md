@@ -28,6 +28,25 @@ network repaired, edits stopped...
 all 5 nodes identical after 3 rounds
 ```
 
+## Benchmark
+
+```
+cargo run --release -p converge-cli -- bench
+```
+
+Same seed, same chaos, two sync strategies:
+
+| Strategy | Data sent | Messages | Converged after repair |
+|---|---|---|---|
+| Full state (send everything) | 112,637 KB | 1,025 | 5 rounds |
+| Delta (digest, then only what is missing) | 12,617 KB | 1,732 | 4 rounds |
+
+**Delta sync used 8.9x less bandwidth.**
+
+Setup: 5 nodes, 500 records of about 200 bytes, 200 random edits, 30% of messages dropped, device clocks wrong by up to 5 seconds.
+
+Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes per timestamp), not a real wire format. The digest still lists every key, so the savings shrink as the record count grows. A Merkle-tree digest is the planned fix.
+
 ## What is inside
 
 - **converge-core**: a hybrid logical clock (orders edits even when device clocks are wrong) and a last-writer-wins map with tombstones, so deleted keys cannot come back.
