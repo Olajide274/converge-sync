@@ -30,22 +30,27 @@ all 5 nodes identical after 3 rounds
 
 ## Benchmark
 
-```
-cargo run --release -p converge-cli -- bench
-```
+~~~
+cargo run --release -p converge-cli -- bench 42 500
+cargo run --release -p converge-cli -- bench 42 5000
+~~~
 
-Same seed, same chaos, two sync strategies:
+Same seed, same chaos, three sync strategies. 5 nodes, 200 random edits, 30% of messages dropped, device clocks wrong by up to 5 seconds, records of about 200 bytes.
 
-| Strategy | Data sent | Messages | Converged after repair |
-|---|---|---|---|
-| Full state (send everything) | 112,637 KB | 1,025 | 5 rounds |
-| Delta (digest, then only what is missing) | 12,617 KB | 1,732 | 4 rounds |
+| Records | Strategy | Data sent | Messages | Rounds to converge after repair | vs full |
+|---|---|---|---|---|---|
+| 500 | Full state | 112,637 KB | 1,025 | 5 | 1x |
+| 500 | Delta (key digest) | 12,617 KB | 1,732 | 4 | 8.9x less |
+| 500 | Bucketed digest | 8,953 KB | 2,571 | 7 | 12.6x less |
+| 5,000 | Full state | 1,147,957 KB | 1,025 | 5 | 1x |
+| 5,000 | Delta (key digest) | 124,228 KB | 1,732 | 4 | 9.2x less |
+| 5,000 | Bucketed digest | 9,955 KB | 2,666 | 9 | **115.3x less** |
 
-**Delta sync used 8.9x less bandwidth.**
+The delta digest lists every key, so its savings stay flat as data grows. The bucketed digest sends 1,024 fixed-size fingerprints first and only looks inside buckets that differ, so its savings grow with the record count.
 
-Setup: 5 nodes, 500 records of about 200 bytes, 200 random edits, 30% of messages dropped, device clocks wrong by up to 5 seconds.
+Tradeoff: bucketed sync uses a 4-step exchange, so it sends more messages and takes longer to converge. It trades latency for bandwidth.
 
-Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes per timestamp), not a real wire format. The digest still lists every key, so the savings shrink as the record count grows. A Merkle-tree digest is the planned fix.
+Limits, stated honestly: sizes are estimated (key bytes + value bytes + 20 bytes per timestamp, 8 bytes per fingerprint), not a real wire format. One seed per row, not an average over many seeds. Bucketing is one level, not a full Merkle tree.
 
 ## What is inside
 
