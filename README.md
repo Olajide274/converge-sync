@@ -60,7 +60,7 @@ Limits, stated honestly: one seed per row, not an average over many seeds. Bucke
 
 ## How it is tested
 
-33 tests, all run by CI on Linux and Windows.
+39 tests, all run by CI on Linux and Windows.
 
 - Unit tests for the clock, the map, delta sync and the bucketed digest. Two of them check that a delta or bucket sync gives exactly the same result as a full merge.
 - Property tests (proptest) that check merging is order-independent, grouping-independent and idempotent on random data.
@@ -74,13 +74,13 @@ See [DESIGN.md](DESIGN.md) for the decisions, tradeoffs and limits.
 
 ## Roadmap
 
-Done: hybrid logical clock, LWW map with tombstones, property tests, seeded network simulator, delta sync, bucketed digest, binary wire format with real byte counts, CI.
+Done: hybrid logical clock, LWW map with tombstones, property tests, seeded network simulator, delta sync, bucketed digest, binary wire format with real byte counts, wire property tests, crash and restart simulation, CI.
 
 Next:
 
 - Multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips
 - Compression, then re-run the benchmark and measure where bucketed sync starts beating plain delta
-- Crash and restart simulation, and fuzzing of the merge logic
+- Coverage-guided fuzzing and persisting the clock across restarts
 - Relay server and mobile bindings
 - A server-side ledger that accepts offline intents with idempotency keys (balances use append-only entries, not LWW)
 

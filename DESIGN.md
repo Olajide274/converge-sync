@@ -20,6 +20,8 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 
 **Binary wire format.** Messages are encoded by hand with no dependencies: numbers are varints (7 bits per byte), strings are a length then UTF-8, and a timestamp is three varints. The decoder never trusts its input. Truncated, garbage or trailing bytes return an error instead of panicking, and a test cuts a valid message at every possible length to check this. Moving the benchmark from estimated sizes to real encoded bytes changed the result: the plain key digest got much smaller (22.0x less than full state, not the 9.2x I first estimated), because varints make timestamps cheap. The bucketed digest's fingerprints are random hashes and do not shrink, so at 500 records plain delta now beats it.
 
+**Crash and restart testing.** A wrapper around the simulator randomly crashes nodes (2% per node per tick). A crashed node comes back with its last snapshot, saved every 10 ticks through the real wire format, and a fresh clock. Tests run 50 seeds in each sync mode and require every node to converge. This proves that nodes still end up identical after restarts, not that no data is lost: an edit that a node never gossiped before crashing is gone for good.
+
 **Deterministic simulator.** A seeded random generator decides drops, delays, reordering and clock errors. The same seed gives the same run, so any failure can be replayed exactly. I wrote the generator myself (splitmix64) to avoid a dependency and keep runs identical across platforms.
 
 ## Rejected
@@ -36,11 +38,12 @@ Devices edit the same data offline and end up identical after they reconnect, wi
 - The bucketed digest is one level, not a full Merkle tree, and the fingerprints are a fixed size, so tiny maps pay that cost for little gain. I have not measured below 500 records. The hash is not cryptographic, so a fingerprint collision could hide a difference until the next edit in that bucket.
 - The benchmark uses one seed per row and no compression. The crossover between plain delta and the bucketed digest (somewhere between 500 and 5,000 records) is not measured.
 - Tombstones are never garbage collected.
-- The simulator drops and delays messages but does not model device crashes yet.
+- Crashes lose unsynced edits. A restarted node resets its clock to zero, which is safe in the simulator because time only moves forward. A real device would have to persist its clock or wait out old timestamps.
+- Decoder robustness is tested with random and corrupted bytes using proptest, not with a coverage-guided fuzzer.
 
 ## What I would do next
 
 1. A multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips.
 2. Compression, then re-run the benchmark, average over many seeds and measure the delta vs bucket crossover.
-3. Crash and restart simulation, and fuzzing of the merge logic.
+3. Coverage-guided fuzzing (cargo fuzz, on Linux or WSL2) and persisting the clock across restarts.
 4. A relay server, then a server-side ledger that accepts offline intents with idempotency keys.
