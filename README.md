@@ -72,9 +72,15 @@ See [DESIGN.md](DESIGN.md) for the decisions, tradeoffs and limits.
 
 ## Roadmap
 
-- Send only what changed (delta sync) instead of full state
-- Compression for low-bandwidth links
+Done: hybrid logical clock, LWW map with tombstones, property tests, seeded network simulator, delta sync, bucketed digest, CI.
+
+Next:
+
+- Multi-level Merkle tree, so a sync can skip whole groups of buckets and need fewer round trips
+- A real wire format and compression, then re-run the benchmark with true byte counts
+- Crash and restart simulation, and fuzzing of the merge logic
 - Relay server and mobile bindings
+- A server-side ledger that accepts offline intents with idempotency keys (balances use append-only entries, not LWW)
 
 ## License
 
