@@ -1,14 +1,18 @@
 use crate::rng::Rng;
 use converge_core::clock::Clock;
-use converge_core::delta::{delta_size, digest_size, Delta, Digest};
+use converge_core::delta::{
+    delta_size, differing_buckets, digest_size, ids_size, Delta, Digest, Fingerprints,
+};
 use converge_core::lww_map::LwwMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     /// Every message carries the whole map.
     Full,
-    /// Send a digest, get back only what is missing.
+    /// Send a digest of every key, get back only what is missing.
     Delta,
+    /// Compare bucket fingerprints first, then only look inside differing buckets.
+    Bucket,
 }
 
 pub struct Node {
@@ -20,6 +24,9 @@ enum Payload {
     Full(LwwMap),
     Digest { from: usize, digest: Digest },
     Delta(Delta),
+    Buckets { from: usize, fps: Fingerprints },
+    Differ { from: usize, ids: Vec<usize> },
+    BucketDigest { from: usize, ids: Vec<usize>, digest: Digest },
 }
 
 struct Message {
@@ -30,7 +37,7 @@ struct Message {
 
 pub struct Sim {
     pub nodes: Vec<Node>,
-    skew: Vec<u64>, // each device's clock is wrong by this many ms
+    skew: Vec<u64>,
     rng: Rng,
     inflight: Vec<Message>,
     pub now: u64,
@@ -38,7 +45,7 @@ pub struct Sim {
     pub max_delay: u64,
     pub sent: u64,
     pub dropped: u64,
-    pub bytes: u64, // total bytes put on the (fake) wire
+    pub bytes: u64,
     pub mode: Mode,
     key_space: u64,
     value_len: usize,
@@ -75,8 +82,7 @@ impl Sim {
         }
     }
 
-    /// Start every node with the same `keys` records of `value_len` bytes,
-    /// like a real app that already holds lots of data.
+    /// Start every node with the same `keys` records of `value_len` bytes.
     pub fn seed_data(&mut self, keys: u64, value_len: usize) {
         self.key_space = keys;
         self.value_len = value_len;
@@ -140,6 +146,11 @@ impl Sim {
                     let size = digest_size(&digest);
                     self.send(to, Payload::Digest { from: i, digest }, size);
                 }
+                Mode::Bucket => {
+                    let fps = self.nodes[i].map.fingerprints();
+                    let size = fps.len() * 8;
+                    self.send(to, Payload::Buckets { from: i, fps }, size);
+                }
             }
         }
 
@@ -161,6 +172,26 @@ impl Sim {
                     }
                 }
                 Payload::Delta(delta) => self.nodes[m.to].map.apply_delta(&delta),
+                Payload::Buckets { from, fps } => {
+                    let mine = self.nodes[m.to].map.fingerprints();
+                    let ids = differing_buckets(&mine, &fps);
+                    if !ids.is_empty() {
+                        let size = ids_size(&ids);
+                        self.send(from, Payload::Differ { from: m.to, ids }, size);
+                    }
+                }
+                Payload::Differ { from, ids } => {
+                    let digest = self.nodes[m.to].map.digest_for_buckets(&ids);
+                    let size = ids_size(&ids) + digest_size(&digest);
+                    self.send(from, Payload::BucketDigest { from: m.to, ids, digest }, size);
+                }
+                Payload::BucketDigest { from, ids, digest } => {
+                    let delta = self.nodes[m.to].map.delta_for_buckets(&digest, &ids);
+                    if !delta.is_empty() {
+                        let size = delta_size(&delta);
+                        self.send(from, Payload::Delta(delta), size);
+                    }
+                }
             }
         }
     }
@@ -169,8 +200,7 @@ impl Sim {
         self.nodes.windows(2).all(|w| w[0].map == w[1].map)
     }
 
-    /// Fix the network, stop editing, and see how many rounds it takes
-    /// for every node to agree. Returns None if they never do.
+    /// Fix the network, stop editing, and count rounds until all nodes agree.
     pub fn heal(&mut self, max_rounds: u64) -> Option<u64> {
         self.drop_percent = 0;
         self.max_delay = 1;
@@ -228,9 +258,23 @@ mod tests {
     }
 
     #[test]
+    fn bucket_mode_converges_on_many_seeds() {
+        for seed in 0..100 {
+            run_mode(seed, Mode::Bucket, 10, 0);
+        }
+    }
+
+    #[test]
     fn delta_mode_sends_far_fewer_bytes() {
         let full = run_mode(42, Mode::Full, 200, 100);
         let delta = run_mode(42, Mode::Delta, 200, 100);
         assert!(delta.bytes * 2 < full.bytes, "full {} delta {}", full.bytes, delta.bytes);
+    }
+
+    #[test]
+    fn bucket_mode_beats_delta_on_large_data() {
+        let delta = run_mode(42, Mode::Delta, 2000, 50);
+        let bucket = run_mode(42, Mode::Bucket, 2000, 50);
+        assert!(bucket.bytes < delta.bytes, "delta {} bucket {}", delta.bytes, bucket.bytes);
     }
 }

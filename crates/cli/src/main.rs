@@ -3,32 +3,30 @@ use converge_sim::network::{Mode, Sim};
 fn main() {
     let arg = std::env::args().nth(1);
     if arg.as_deref() == Some("bench") {
-        let seed = std::env::args()
-            .nth(2)
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(42);
-        bench(seed);
+        let seed = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(42);
+        let keys = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(500);
+        bench(seed, keys);
     } else {
         chaos(arg.and_then(|s| s.parse().ok()).unwrap_or(42));
     }
 }
 
-fn bench(seed: u64) {
+fn bench(seed: u64, keys: u64) {
     println!("converge-sync bandwidth benchmark");
     println!("seed: {}", seed);
-    println!("5 nodes, 500 records of ~200 bytes each, 200 edits, 30% of messages dropped\n");
+    println!("5 nodes, {} records of ~200 bytes each, 200 edits, 30% of messages dropped\n", keys);
 
     let mut totals = Vec::new();
-    for mode in [Mode::Full, Mode::Delta] {
+    for mode in [Mode::Full, Mode::Delta, Mode::Bucket] {
         let mut sim = Sim::with_mode(seed, 5, mode);
-        sim.seed_data(500, 200);
+        sim.seed_data(keys, 200);
         for _ in 0..200 {
             sim.step(true);
         }
-        match sim.heal(1000) {
+        match sim.heal(2000) {
             Some(rounds) => {
                 println!(
-                    "{:<12} sent {:>8.1} KB in {:>5} messages, converged {} rounds after repair",
+                    "{:<8} sent {:>9.1} KB in {:>5} messages, converged {} rounds after repair",
                     format!("{:?}", mode),
                     sim.bytes as f64 / 1024.0,
                     sim.sent,
@@ -42,7 +40,8 @@ fn bench(seed: u64) {
             }
         }
     }
-    println!("\ndelta sync used {:.1}x less bandwidth", totals[0] / totals[1]);
+    println!("\ndelta  used {:.1}x less bandwidth than full", totals[0] / totals[1]);
+    println!("bucket used {:.1}x less bandwidth than full", totals[0] / totals[2]);
 }
 
 fn chaos(seed: u64) {
